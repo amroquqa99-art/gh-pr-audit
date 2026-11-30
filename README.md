@@ -59,7 +59,7 @@ Generated: 2026-11-30T14:00:00+00:00
 
 ## Known limitations
 
-- Each search query is capped by `--limit` (default 100). Accounts with more PRs per role need pagination — tracked in the issue tracker.
+- Each search query is capped by `--limit` (default 100). When any role returns exactly that many results, Markdown warns that the audit may be incomplete and JSON sets `truncated` to `true`. The total counts unique PRs actually returned. Increase the limit to check for more results.
 - The tool reports activity dates, not CI status. Checking `gh pr checks` for each PR is a planned enhancement.
 - Requires the `repo` scope on the `gh` token to see private repositories.
 

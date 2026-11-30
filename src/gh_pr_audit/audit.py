@@ -41,15 +41,24 @@ def parse_prs(raw):
 
 
 def collect_prs(runner, limit=100):
+    prs, _ = _collect_with_limit_status(runner, limit)
+    return prs
+
+
+def _collect_with_limit_status(runner, limit):
     found = {}
+    truncated = False
     for role in ROLES:
         args = [
             "search", "prs", role, "@me", "--state", "open",
             "--limit", str(limit), "--json", FIELDS,
         ]
-        for pr in parse_prs(runner(args)):
+        matches = parse_prs(runner(args))
+        if len(matches) == limit:
+            truncated = True
+        for pr in matches:
             found[pr.url] = pr
-    return sorted(found.values(), key=lambda pr: pr.updated_at, reverse=True)
+    return sorted(found.values(), key=lambda pr: pr.updated_at, reverse=True), truncated
 
 
 def find_stale(prs, days=30, now=None):
@@ -62,7 +71,7 @@ def _count(number, word):
     return f"{number} {word}" + ("" if number == 1 else "s")
 
 
-def format_report(prs, stale, days=30, now=None):
+def format_report(prs, stale, days=30, now=None, *, truncated=False):
     now = now or datetime.now(timezone.utc)
     lines = [
         "# PR audit",
@@ -73,6 +82,8 @@ def format_report(prs, stale, days=30, now=None):
         f"- {_count(len(stale), 'stale PR')} (> {days} days without updates)",
         "",
     ]
+    if truncated:
+        lines += ["Warning: a role search reached --limit. This audit may be incomplete.", ""]
     if stale:
         lines += ["## Needs action", ""]
         for pr in stale:
@@ -115,7 +126,7 @@ def main(argv=None, runner=None):
 
     runner = runner or _default_runner
     now = datetime.now(timezone.utc)
-    prs = collect_prs(runner, limit=args.limit)
+    prs, truncated = _collect_with_limit_status(runner, args.limit)
     stale = find_stale(prs, days=args.days, now=now)
 
     if args.format == "json":
@@ -123,6 +134,7 @@ def main(argv=None, runner=None):
             "generated_at": now.isoformat(),
             "days": args.days,
             "total": len(prs),
+            "truncated": truncated,
             "stale": len(stale),
             "pull_requests": [
                 {
@@ -139,5 +151,5 @@ def main(argv=None, runner=None):
             ],
         }, indent=2))
     else:
-        print(format_report(prs, stale, days=args.days, now=now))
+        print(format_report(prs, stale, days=args.days, now=now, truncated=truncated))
     return 0

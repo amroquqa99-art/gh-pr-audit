@@ -88,6 +88,29 @@ class MainTest(unittest.TestCase):
 
         self.assertEqual(code, 0)
         self.assertEqual(payload["total"], 1)
+        self.assertFalse(payload["truncated"])
+
+    def test_warns_when_a_role_hits_limit_before_deduplication(self):
+        sample = json.loads(SAMPLE)[0]
+        other = dict(sample, number=13, url="https://github.com/o/r/pull/13")
+
+        def runner(args):
+            records = [sample, other] if "--author" in args else ([sample] if "--assignee" in args else [])
+            limit = int(args[args.index("--limit") + 1])
+            return json.dumps(records[:limit])
+
+        for fmt in ("json", "md"):
+            with self.subTest(fmt=fmt):
+                out = io.StringIO()
+                with redirect_stdout(out):
+                    main(["--limit", "1", "--format", fmt], runner=runner)
+                if fmt == "json":
+                    payload = json.loads(out.getvalue())
+                    self.assertTrue(payload["truncated"])
+                    self.assertEqual(payload["total"], 1)
+                else:
+                    self.assertIn("may be incomplete", out.getvalue())
+
 
 
 if __name__ == "__main__":
